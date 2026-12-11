@@ -1,30 +1,10 @@
+let advisorGeneration = 0;
 'use strict';
-const homes = [
-    {
-        id: 1,
-        title: 'Квартира «Т2»',
-        district: 'Центральный район',
-        rooms: 2,
-        area: 64,
-        price: 28500000
-    },
-    {
-        id: 2,
-        title: 'Квартира «Т1»',
-        district: 'Северный район',
-        rooms: 1,
-        area: 38,
-        price: 17200000
-    },
-    {
-        id: 3,
-        title: 'Квартира «Т3»',
-        district: 'Западный район',
-        rooms: 3,
-        area: 92,
-        price: 39600000
-    }
-];
+// DOMPLAN_REAL_HOUSING_V1
+let homes = [];
+let housingStatus = 'Загрузка предложений после входа…';
+let housingGeneration = 0;
+
 
 const companies = [
     {
@@ -74,6 +54,8 @@ async function api(path, method='GET', data) {
     return response.status === 204 ? null : response.json();
 }
 function logout() {
+    window.dispatchEvent(new Event("domplan-catalog-logout"));
+    clearAdvisor();
     token=''; sessionStorage.removeItem('domplan-token'); state.requests=[]; customOffers=[]; expenses=[]; budget=null; editing=null;
     selected.clear(); $('#expense-form').reset(); $('#request-form').reset(); $('#offer-form').reset(); $('#budget-form').reset(); $('#auth-form').reset(); $('#account-email').textContent=''; $('#logout').hidden=true; $('.layout').hidden=true; $('#auth-panel').hidden=false;
 }
@@ -91,7 +73,9 @@ function route() {
         'housing',
         'companies',
         'materials',
-        'expenses'
+        'expenses',
+        'advisor',
+        'real-catalog'
     ].includes(name)
         ? name
         : 'housing';
@@ -132,113 +116,61 @@ const homeIcon = `
 function renderHomes() {
     const query = $('#search').value.trim().toLowerCase();
     const rooms = $('#rooms').value;
-
-    const list = homes
-        .filter(h =>
-            (h.title + ' ' + h.district).toLowerCase().includes(query) &&
-            (!rooms || h.rooms === Number(rooms))
-        )
-        .sort((a, b) =>
-            $('#sort').value === 'area'
-                ? b.area - a.area
-                : a.price - b.price
-        );
-
-    $('#homes').innerHTML = list.length
-        ? list.map(h => `
-            <article class="card">
-                <div class="home-art">
-                    ${homeIcon}
-                </div>
-
-                <span class="badge">
-                    ${h.rooms}-КОМНАТНАЯ
-                </span>
-
-                <h3>${h.title}</h3>
-
-                <p class="meta">
-                    ${h.district} · ${h.area} м²
-                </p>
-
-                <div class="price">
-                    ${money(h.price)}
-                </div>
-
-                <p class="meta">
-                    ${money(Math.round(h.price / h.area))} за м²
-                </p>
-
-                <button
-                    class="secondary"
-                    data-home="${h.id}"
-                    aria-pressed="${selected.has(h.id)}"
-                >
-                    ${
-                        selected.has(h.id)
-                            ? 'Убрать из сравнения'
-                            : 'Сравнить'
-                    }
-                </button>
-            </article>
-        `).join('')
-        : '<p>По вашему запросу ничего не найдено.</p>';
-
+    const maxPrice = $('#housing-max').value;
+    const list = homes.filter(h =>
+        [h.title,h.seller,h.city,h.details].join(' ').toLowerCase().includes(query) &&
+        (!rooms || h.rooms === Number(rooms)) &&
+        (!maxPrice || h.price <= Number(maxPrice))
+    ).sort((a,b) => $('#sort').value === 'area' ? (b.area||0)-(a.area||0) : a.price-b.price);
+    $('#housing-status').textContent = housingStatus || `${list.length} из ${homes.length} предложений`;
+    $('#homes').innerHTML = list.map(h => `
+        <article class="card housing-real-card">
+            <div class="home-art" aria-label="Схематическое изображение дома">${homeIcon}</div>
+            <span class="badge">${escapeHTML(h.seller)} · ${escapeHTML(h.city)}</span>
+            <h3>${escapeHTML(h.title)}</h3>
+            <p class="meta">${h.rooms} комн. · площадь от ${escapeHTML(h.area ?? 'уточняется')} м²</p>
+            <div class="price">от ${money(h.price)}</div>
+            <p class="meta">${escapeHTML(h.details)}</p>
+            <p class="meta">Дата получения: ${escapeHTML(h.checked || 'не указано')} · ${escapeHTML(h.source_age || '')}</p>
+            <a class="housing-source" href="${escapeHTML(productURL(h.url))}" target="_blank" rel="noopener noreferrer">Официальный источник ↗</a>
+            <button type="button" class="secondary" data-home="${escapeHTML(h.code)}" aria-pressed="${selected.has(h.code)}">${selected.has(h.code)?'Убрать из сравнения':'Сравнить'}</button>
+        </article>`).join('') || '<p class="muted">'+escapeHTML(housingStatus || 'По вашему запросу ничего не найдено.')+'</p>';
     renderComparison();
 }
 
 function renderComparison() {
-    const list = homes.filter(h => selected.has(h.id));
+    const list = homes.filter(h => selected.has(h.code));
     const box = $('#comparison');
-
     box.hidden = !list.length;
-
-    box.innerHTML =
-        '<h2>Сравнение жилья</h2>' +
-        (
-            list.length < 2
-                ? '<p class="muted">Выберите ещё один объект для сравнения.</p>'
-                : ''
-        ) +
-        `
-            <div class="table-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Параметр</th>
-                            ${list.map(h => `
-                                <th>${h.title}</th>
-                            `).join('')}
-                        </tr>
-                    </thead>
-
-                    <tbody>
-                        ${
-                            [
-                                ['Цена', h => money(h.price)],
-                                ['Площадь', h => h.area + ' м²'],
-                                [
-                                    'Цена за м²',
-                                    h => money(Math.round(h.price / h.area))
-                                ],
-                                ['Комнаты', h => h.rooms],
-                                ['Район', h => h.district]
-                            ].map(([label, fn]) => `
-                                <tr>
-                                    <th>${label}</th>
-                                    ${list.map(h => `
-                                        <td>${fn(h)}</td>
-                                    `).join('')}
-                                </tr>
-                            `).join('')
-                        }
-                    </tbody>
-                </table>
-            </div>
-        `;
+    if (!list.length) { box.replaceChildren(); return; }
+    const fields = [
+        ['Минимальная цена',h=>'от '+money(h.price)],
+        ['Минимальная площадь',h=>h.area==null?'Уточняется':'от '+h.area+' м²'],
+        ['Комнаты',h=>h.rooms], ['Город',h=>h.city], ['Застройщик',h=>h.seller], ['Дата получения',h=>h.checked]
+    ];
+    box.innerHTML = '<h2>Сравнение жилья</h2><p class="muted">Минимальные цена и площадь могут относиться к разным квартирам. Это не расчёт цены за м².</p>' +
+        (list.length < 2 ? '<p>Выберите ещё одно предложение.</p>' : '') +
+        '<div class="table-wrap"><table><thead><tr><th>Параметр</th>'+list.map(h=>'<th>'+escapeHTML(h.title)+'</th>').join('')+'</tr></thead><tbody>'+fields.map(([name,fn])=>'<tr><th>'+escapeHTML(name)+'</th>'+list.map(h=>'<td>'+escapeHTML(fn(h)??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
 
-['search', 'rooms', 'sort'].forEach(id => {
+async function loadRealHousing() {
+    const g=++housingGeneration;
+    housingStatus='Загрузка из каталога…'; renderHomes();
+    try {
+        const data=await api('/catalog/items');
+        if(g!==housingGeneration)return;
+        homes=data.filter(r=>r.category==='housing' && typeof r.code==='string' && Number.isFinite(r.price) && productURL(r.url));
+        const codes=new Set(homes.map(h=>h.code));
+        for(const code of selected) if(!codes.has(code))selected.delete(code);
+        housingStatus=homes.length?'':'В базе пока нет предложений жилья.';
+    } catch(e) {
+        if(g!==housingGeneration)return;
+        homes=[]; selected.clear(); housingStatus='Не удалось загрузить каталог: '+e.message;
+    }
+    renderHomes();
+}
+
+['search', 'rooms', 'sort', 'housing-max'].forEach(id => {
     $('#' + id).addEventListener('input', renderHomes);
 });
 
@@ -249,11 +181,12 @@ $('#homes').addEventListener('click', e => {
         return;
     }
 
-    const id = Number(button.dataset.home);
+    const id = button.dataset.home;
 
     if (selected.has(id)) {
         selected.delete(id);
     } else {
+        if(selected.size >= 4) { notify('Можно сравнить до четырёх предложений.'); return; }
         selected.add(id);
     }
 
@@ -475,6 +408,50 @@ $('#budget-form').addEventListener('submit',safe(async e=>{e.preventDefault();co
 $('#expense-form').addEventListener('submit',safe(async e=>{e.preventDefault();const d=formData(e.target);d.amount=Number(d.amount);d.date+='T00:00:00';const item=await api('/api/expenses'+(editing?'/'+editing:''),editing?'PUT':'POST',d);expenses=expenses.filter(r=>r.id!==item.id);expenses.unshift(item);resetExpense();renderExpenses();}));
 $('#expense-list').addEventListener('click',safe(async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.delete){if(!confirm('Удалить расход?'))return;await api('/api/expenses/'+b.dataset.delete,'DELETE');expenses=expenses.filter(r=>r.id!==b.dataset.delete);if(editing===b.dataset.delete)resetExpense();renderExpenses();}else if(b.dataset.edit){const r=expenses.find(x=>x.id===b.dataset.edit);editing=r.id;const f=$('#expense-form');for(const k of ['title','category','amount'])f.elements[k].value=r[k];f.elements.date.value=(r.date||'').slice(0,10);$('#expense-submit').textContent='Сохранить';$('#cancel-edit').hidden=false;f.scrollIntoView({behavior:'smooth'});}}));
 $('#cancel-edit').addEventListener('click',resetExpense); $('#expense-filter').addEventListener('change',renderExpenses);
-async function loadAccount(){const me=await api('/auth/me');const [requests,offers,items,budgets]=await Promise.all(['requests','offers','expenses','budget'].map(k=>api('/api/'+k)));state.requests=requests;customOffers=offers;expenses=items;budget=budgets[0]||null;$('#account-email').textContent=me.email;$('#logout').hidden=false;$('#auth-panel').hidden=true;$('.layout').hidden=false;$('#budget-form').elements.amount.value=budget?.amount??'';resetExpense();renderRequests();renderMaterials();renderExpenses();route();}
+async function loadAccount(){const me=await api('/auth/me');const [requests,offers,items,budgets]=await Promise.all(['requests','offers','expenses','budget'].map(k=>api('/api/'+k)));state.requests=requests;customOffers=offers;expenses=items;budget=budgets[0]||null;$('#account-email').textContent=me.email;$('#logout').hidden=false;$('#auth-panel').hidden=true;$('.layout').hidden=false;$('#budget-form').elements.amount.value=budget?.amount??'';resetExpense();renderRequests();renderMaterials();renderExpenses();route();window.dispatchEvent(new Event("domplan-catalog-login"));if(location.hash==='#advisor')loadExternalSources().catch(err=>notify(err.message));}
 $('#auth-form').addEventListener('submit',async e=>{e.preventDefault();$('#auth-error').textContent='';try{const d=formData(e.target);if(e.submitter?.value==='register')await api('/auth/register','POST',d);const result=await api('/auth/login','POST',d);token=result.access_token;sessionStorage.setItem('domplan-token',token);await loadAccount();e.target.reset();}catch(err){$('#auth-error').textContent=err.message;}});
 $('#logout').addEventListener('click',logout); if(token)loadAccount().catch(err=>{logout();$('#auth-error').textContent=err.message;});
+
+
+// DomPlan AI and external catalogs
+async function loadExternalSources() {
+    const generation = advisorGeneration;
+    const sources = await api('/catalog/sources');
+    if (generation !== advisorGeneration) return;
+    const target = $('#external-sources');
+    target.replaceChildren();
+    for (const source of sources) {
+        const card = document.createElement('article');
+        card.className = 'card';
+        const title = document.createElement('h3'); title.textContent = source.name;
+        const desc = document.createElement('p'); desc.textContent = source.category + ' · ' + source.description;
+        const link = document.createElement('a'); link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Открыть каталог';
+        card.append(title, desc, link); target.append(card);
+    }
+}
+$('#refresh-sources').addEventListener('click', safe(loadExternalSources));
+window.addEventListener('hashchange', () => {
+    if (location.hash === '#advisor' && token) loadExternalSources().catch(err => notify(err.message));
+});
+$('#advisor-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const generation = advisorGeneration;
+    const form = e.target, button = form.querySelector('button'), out = $('#advisor-answer');
+    button.disabled = true; out.textContent = 'Ассистент готовит ответ…';
+    try {
+        const result = await api('/assistant/ask','POST',{question:form.elements.question.value.trim(),include_budget:form.elements.include_budget.checked});
+        if (generation === advisorGeneration) out.textContent = result.answer;
+    } catch (err) { if (generation === advisorGeneration) out.textContent = err.message; }
+    finally { button.disabled = false; }
+});
+function clearAdvisor() {
+    advisorGeneration++;
+    $('#advisor-form').reset(); $('#advisor-answer').textContent = ''; $('#external-sources').replaceChildren();
+}
+
+// Load shared housing data from FastAPI after account initialization.
+$('#housing-refresh').addEventListener('click',()=>{if(token)loadRealHousing();});
+window.addEventListener('domplan-catalog-login',loadRealHousing);
+window.addEventListener('domplan-catalog-logout',()=>{
+    housingGeneration++; homes=[]; selected.clear(); housingStatus='Войдите для загрузки каталога.'; renderHomes();
+});

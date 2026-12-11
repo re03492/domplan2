@@ -8,6 +8,8 @@
 
     <link rel="stylesheet" href="style.css">
     <script src="script.js" defer></script>
+    <script src="catalog.js" defer></script>
+    <script src="theme.js" defer></script>
 </head>
 <body>
     <header>
@@ -19,7 +21,7 @@
         <span class="header-note">
             От выбора жилья — до новоселья
         </span>
-    <div id="account"><span id="account-email"></span> <button id="logout" hidden>Выйти</button></div></header>
+    <div id="account"><span id="account-email"></span> <button id="logout" hidden>Выйти</button></div><div class="theme-control"><label for="domplan-theme">Тема</label><select id="domplan-theme" aria-label="Цветовая тема"><option value="original">Оригинальная</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></div></header>
 
     <div id="auth-panel" class="panel auth-panel"><h2>Вход в ДомПлан</h2><form id="auth-form"><label>Email<input name="email" type="email" required></label><label>Пароль<input name="password" type="password" minlength="8" maxlength="128" required></label><button type="submit" value="login">Войти</button> <button type="submit" value="register" class="secondary">Регистрация</button></form><p id="auth-error" role="status"></p></div><div class="layout" hidden>
         <aside>
@@ -38,6 +40,8 @@
                     03 <span>Материалы</span>
                 </a>
 
+                <a href="#advisor">05 <span>ДомПлан AI</span></a>
+                <a href="#real-catalog">06 <span>Реальные предложения</span></a>
                 <a href="#expenses">
                     04 <span>Бюджет и расходы</span>
                 </a>
@@ -88,7 +92,9 @@
                             <option value="1">1 комната</option>
                             <option value="2">2 комнаты</option>
                             <option value="3">3 комнаты</option>
-                        </select>
+                        
+                            <option value="4">4 комнаты</option>
+</select>
                     </label>
 
                     <label>
@@ -100,6 +106,12 @@
                     </label>
                 </div>
 
+                <div class="panel housing-catalog-controls">
+                    <label>Максимальная цена, ₸<input id="housing-max" type="number" min="0" placeholder="Без ограничения"></label>
+                    <button id="housing-refresh" type="button" class="secondary">Перезагрузить каталог</button>
+                    <p id="housing-status" role="status" class="muted"></p>
+                    <p class="muted small">Предложения застройщиков. Цена и наличие — у источника. Фото-примеры и галереи ЖК.</p>
+                </div>
                 <div id="homes" class="cards"></div>
                 <div id="comparison" class="panel" hidden></div>
             </section>
@@ -213,6 +225,47 @@
                 <div class="panel"><h2>Использование бюджета</h2><progress id="budget-progress" max="100" value="0"></progress><p id="budget-percent"></p><div id="category-totals"></div></div>
                 <div class="panel"><h2>Добавить расход</h2><form id="expense-form" class="offer-form"><label>Название<input name="title" maxlength="150" required></label><label>Категория<select name="category"><option>Жильё</option><option>Ремонт</option><option>Материалы</option><option>Мебель</option><option>Другое</option></select></label><label>Сумма, ₸<input name="amount" type="number" min="1" max="1000000000" step="1" required></label><label>Дата<input name="date" type="date" required></label><button id="expense-submit">Добавить</button><button type="button" id="cancel-edit" class="secondary" hidden>Отмена</button></form></div>
                 <div class="panel"><h2>История расходов</h2><label>Категория<select id="expense-filter"><option value="">Все категории</option><option>Жильё</option><option>Ремонт</option><option>Материалы</option><option>Мебель</option><option>Другое</option></select></label><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Название</th><th>Категория</th><th>Сумма</th><th>Действия</th></tr></thead><tbody id="expense-list"></tbody></table></div></div>
+            </section>
+
+            
+            <section id="advisor" class="page" hidden>
+                <p class="eyebrow">ПЕРСОНАЛЬНЫЙ ПОМОЩНИК</p>
+                <h1>ДомПлан AI</h1>
+                <p class="muted">Советы по выбору жилья, материалам и планированию ремонта.</p>
+                <div class="panel">
+                    <h2>Спросить ассистента</h2>
+                    <form id="advisor-form">
+                        <label>Ваш вопрос<textarea name="question" required minlength="3" maxlength="1500" placeholder="Как распределить бюджет на ремонт квартиры 60 м²?"></textarea></label>
+                        <label class="advisor-consent"><input name="include_budget" type="checkbox"> Разрешить передать AI общую сумму бюджета, расходов и остатка</label>
+                        <button type="submit">Получить совет</button>
+                    </form>
+                    <div id="advisor-answer" role="status" aria-live="polite"></div>
+                    <p class="muted small">Вопрос передаётся OpenAI. Не вводите пароли и личные данные. Советы и оценки не являются проверенными рыночными ценами.</p>
+                </div>
+                <div class="panel">
+                    <h2>Реальные каталоги и источники</h2>
+                    <p class="muted">Каталоги застройщиков и магазинов.</p>
+                    <div id="external-sources" class="cards"></div>
+                    <button id="refresh-sources" type="button" class="secondary">Загрузить источники</button>
+                </div>
+            </section>
+
+            
+            <section id="real-catalog" class="page" hidden>
+                <p class="eyebrow">ВНЕШНИЕ ДАННЫЕ</p><h1>Каталог жилья и материалов</h1>
+                <p class="muted">Предложения из каталогов продавцов. Цена и наличие — у источника.</p>
+                <div class="panel"><div class="filters">
+                    <label>Категория<select id="catalog-category"><option value="housing">Жильё</option><option value="materials">Материалы</option></select></label>
+                    <label>Поиск<input id="catalog-search" type="search" placeholder="ЖК, товар, продавец"></label>
+                    <label>Максимальная цена, ₸<input id="catalog-max" type="number" min="0" placeholder="Без ограничения"></label>
+                    <label>Комнат<select id="catalog-rooms"><option value="">Все</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+                </div><button id="catalog-load" type="button">Загрузить предложения</button><p id="catalog-status" role="status"></p></div>
+                <div id="catalog-cards" class="cards"></div>
+                <div class="panel"><h2>Сравнение выбранных</h2><p class="muted">Отметьте до 4 предложений. Сравнивайте только одинаковые единицы измерения и характеристики.</p><div id="catalog-comparison" class="table-wrap"></div></div>
+                <div class="panel"><h2>ДомПлан AI — анализ каталога</h2><form id="catalog-ai-form">
+                    <label>Вопрос<textarea name="question" required minlength="3" maxlength="1500" placeholder="Какие из выбранных вариантов подойдут под мой бюджет?"></textarea></label>
+                    <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="include_budget" style="width:auto"> Разрешить передать общие суммы моего бюджета и расходов OpenAI</label>
+                    <button type="submit">Получить рекомендацию</button></form><p class="muted small">AI получает выбранные карточки (или видимый список) и ваш вопрос. Не отправляйте пароли и персональные данные.</p><div id="catalog-ai-answer" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></div></div>
             </section>
 
             <footer>ДомПлан · Жильё и ремонт</footer>
